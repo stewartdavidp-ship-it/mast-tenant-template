@@ -1184,6 +1184,13 @@
       // checklist-into-tabs, no Advance button). Opt-in flag read by
       // mast-entity._flowRender; orders/commissions stay on renderHeader.
       guidedHeader: true,
+      // Open with the current phase's checklist expanded, not a bare rail (the
+      // standard on orders/rma/commissions). A freshly created draft product —
+      // notably a Build product, whose first unmet hard requirement is "Defined
+      // (recipe / components / supplier)" with a Go → into the Recipe tab — then
+      // shows that next step up front instead of silently landing on a
+      // "Manually priced" Pricing pane with no pointer toward the recipe.
+      guidedExpandCurrent: true,
       // Advance runs the REAL promote/launch (gates + confirm + Shopify publish on
       // launch), not the engine's generic status transition — via the additive
       // onFlowAdvance hook. Mirrors maker.js's own onAdvance interception.
@@ -2936,13 +2943,15 @@
         });
       }
     },
-    // Tag facets — toggle a tag in/out of the active narrowing set (AND), then
-    // re-render (chip states + counts + list all change).
+    // Tag facets — SINGLE-SELECT: clicking a tag selects only that tag and
+    // replaces any previously active one; clicking the active tag again clears
+    // it. Kept as a (0- or 1-length) array so the chip states, count badges, and
+    // the .every() filter all stay unchanged — this just removes the empty-AND
+    // surprise from mutually-exclusive tags (e.g. "Out of stock" + "Low stock").
     toggleTagFacet: function (tag) {
       var k = String(tag || '').toLowerCase(); if (!k) return;
-      V2.tagFacets = V2.tagFacets || [];
-      var i = V2.tagFacets.indexOf(k);
-      if (i >= 0) V2.tagFacets.splice(i, 1); else V2.tagFacets.push(k);
+      var cur = (V2.tagFacets || [])[0] || null;
+      V2.tagFacets = (cur === k) ? [] : [k];
       render();
     },
     clearTagFacets: function () { V2.tagFacets = []; render(); },
