@@ -150,8 +150,11 @@
         { name: 'phone', label: 'Phone', group: 'Vendor' },
         { name: 'vendorType', label: 'Type', type: 'select', options: VENDOR_TYPES, group: 'Vendor' },
         { name: 'defaultPaymentTerms', label: 'Payment terms', group: 'Vendor' },
-        { name: 'taxId', label: 'Tax ID (EIN/SSN)', group: 'Vendor' }
+        // PII (identity-data): masked last-4 only. get() makes it read-only to the
+        // engine; editing happens in the encrypted secure field (editRender below).
+        { name: 'taxId', label: 'Tax ID (EIN/SSN)', group: 'Vendor', get: vendorTaxIdMasked }
       ],
+      detail: { editRender: vendorEditForm },
       onSave: can('finance-ap', 'edit') ? function (rec, mode) {
         if (!rec.name || !rec.name.trim()) { showToast('Name is required', true); return false; }
         var payload = {
@@ -160,8 +163,9 @@
           email: (rec.email || '').trim() || null,
           phone: (rec.phone || '').trim() || null,
           vendorType: rec.vendorType || null,
-          defaultPaymentTerms: (rec.defaultPaymentTerms || '').trim() || null,
-          taxId: (rec.taxId || '').trim() || null
+          defaultPaymentTerms: (rec.defaultPaymentTerms || '').trim() || null
+          // taxId is never written here: the MastIntake secure field encrypts it and
+          // persists its own taxIdRef/taxIdMasked pointers (VendorSecureId.persist).
         };
         var vid = mode === 'create' ? null : rec._vid;
         return bridge().apSaveVendor(vid, payload).then(function () {
@@ -170,6 +174,34 @@
         }).catch(function (err) { showToast('Save failed: ' + (err.message || err), true); return false; });
       } : undefined
     });
+  }
+
+  // Masked last-4 of the vendor's Tax ID, never the raw value.
+  function vendorTaxIdMasked(v) {
+    return (window.VendorSecureId && VendorSecureId.has(v, 'taxId')) ? VendorSecureId.masked(v, 'taxId') : '';
+  }
+
+  // The generic field form plus the encrypted Tax ID field (same secure host as
+  // vendors-v2). A new vendor is prompted to save first, so the encrypted value has
+  // a stable id to attach to.
+  function vendorEditForm(v, mode) {
+    v = v || {};
+    var vid = (mode === 'create') ? null : (v._vid || v.id || null);
+    var inputs = MastEntity.get('ap-vendors-v2').fields.filter(function (f) { return !f.get; }).map(function (f) {
+      var cur = String(v[f.name] == null ? '' : v[f.name]);
+      var control = f.options
+        ? '<select class="form-input" name="' + esc(f.name) + '" style="width:100%;">' + f.options.map(function (o) {
+            return '<option value="' + esc(o.value) + '"' + (o.value === cur ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+          }).join('') + '</select>'
+        : '<input class="form-input" name="' + esc(f.name) + '" value="' + esc(cur) + '" style="width:100%;">';
+      return '<div class="form-group"><label class="form-label">' + esc(f.label) + (f.required ? ' *' : '') + '</label>' + control + '</div>';
+    }).join('');
+    var secure = window.VendorSecureId ? '<div class="form-group">' + VendorSecureId.host(vid, 'taxId', v) + '</div>' : '';
+    if (vid && window.MastIntake && typeof MastIntake.hydrate === 'function') {
+      setTimeout(function () { try { MastIntake.hydrate(); } catch (e) { /* fail-closed */ } }, 0);
+    }
+    return '<div class="mu-editbar"><span class="mu-editpill">' + (mode === 'create' ? 'NEW' : 'EDITING') + '</span>' +
+      (mode === 'create' ? 'New vendor' : 'Edit this vendor') + '</div>' + U.card('Vendor', inputs + secure);
   }
 
   // Pre-map the edit-form virtual fields onto the bill row (see fields NB).
@@ -532,6 +564,8 @@
       V2.lens = lens; V2.bucket = 'all';
       MastAdmin.loadModule('finance')
         .then(function () { return MastAdmin.loadModule('orders-v2'); })
+        // Provider catalog for the vendor editor's secure Tax ID field (fail-closed).
+        .then(function () { return MastAdmin.loadModule('connections-providers').catch(function () {}); })
         .then(function () { defineEntities(); return load(); })
         .catch(function (e) { console.error('[finance-openitems-v2] setup', e); });
     };
