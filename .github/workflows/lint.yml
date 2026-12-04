@@ -207,7 +207,8 @@ jobs:
   # noise from the credential-less preview user is filtered (see smoke-boot.mjs).
   # Runs in parallel to `lint`; heavier (installs a browser) so it's its own job.
   smoke:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.60 cannot install Chromium on ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
