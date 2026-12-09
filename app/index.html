@@ -17877,7 +17877,7 @@ var ROUTE_MAP = {
   'auditlog':    { tab: 'auditLogTab' },
   // financials route handled by finance module (W2.1 Overview dashboard)
   'business':    { tab: 'businessTab', setup: function() { if (window.MastAdmin) MastAdmin.loadModule('business-view').then(function(){ if (typeof loadBusinessView === 'function') loadBusinessView(); }); } },
-  'settings':    { tab: 'settingsTab', setup: function() { restoreSettingsGroupState(); applySettingsGating(); } },
+  'settings':    { tab: 'settingsTab', setup: function() { restoreSettingsGroupState(); applySettingsGating(); if (typeof applySettingsRouteParams === 'function') applySettingsRouteParams(); } },
   'subscription': { tab: 'subscriptionTab', setup: function() { renderSubscriptionSettings(); } },
   'coins': { tab: 'coinsTab', setup: function() { renderCoinsTab(); } },
   'ask-ai': { tab: 'askAiTab', setup: function() { renderAskAi(); } },

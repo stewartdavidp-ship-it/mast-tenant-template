@@ -6,7 +6,7 @@ Source-of-truth counts for the admin app, generated from the code so docs
 cannot silently drift. See `mast-docs/platform/doc-sync-proposal.md`.
 
 - **Core shell:** `app/index.html` — **37,344** lines
-- **Feature modules:** **162** files in `app/modules/` (**91** routed), **148,770** lines combined
+- **Feature modules:** **162** files in `app/modules/` (**91** routed), **148,899** lines combined
 
 | Module file | Lines | Routes |
 |---|---:|---|
@@ -94,7 +94,7 @@ cannot silently drift. See `mast-docs/platform/doc-sync-proposal.md`.
 | `modules/instructors-v2.js` | 416 | instructors-v2 |
 | `modules/intake-ops.js` | 485 | — |
 | `modules/inventory-ask-ai.js` | 151 | — |
-| `modules/inventory-locations.js` | 264 | — |
+| `modules/inventory-locations.js` | 380 | — |
 | `modules/inventory-stock-ops.js` | 653 | — |
 | `modules/jobs-v2.js` | 1,362 | jobs-v2 |
 | `modules/library-upload-modal.js` | 163 | — |
@@ -136,7 +136,7 @@ cannot silently drift. See `mast-docs/platform/doc-sync-proposal.md`.
 | `modules/sales.js` | 3,424 | pos, receipts, events, salesEvents, terms |
 | `modules/sessions-v2.js` | 706 | sessions-v2 |
 | `modules/settings-panels.js` | 645 | — |
-| `modules/settings-tabs.js` | 789 | — |
+| `modules/settings-tabs.js` | 802 | — |
 | `modules/setup-wizard.js` | 4,869 | — |
 | `modules/shopify-harness.js` | 440 | — |
 | `modules/shows-v2.js` | 3,097 | shows-v2, show-find-v2, show-apply-v2, show-prep-v2, show-execute-v2, show-history-v2, show, show-find, show-apply, show-prep, show-execute, show-history |

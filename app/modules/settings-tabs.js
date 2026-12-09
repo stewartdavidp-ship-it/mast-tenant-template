@@ -587,6 +587,19 @@ function switchWorkshopTab(tab) {
 }
 window.switchWorkshopTab = switchWorkshopTab;
 
+// ── Settings deep links: #settings?subView=<view>[&tab=<workshop tab>][&loc=<locationId>]
+// Called from the settings route's setup. Used by printed inventory-location QR codes
+// (/scan/location/<id> → scan/index.html → #settings?subView=workshop&tab=inventoryLocations&loc=<id>).
+function applySettingsRouteParams() {
+  var p = (typeof window.getRouteParams === 'function') ? window.getRouteParams() : {};
+  if (!p || !p.subView) return;
+  if (typeof settingsSubViews !== 'undefined' && settingsSubViews.indexOf(p.subView) < 0) return;
+  if (typeof switchSettingsSubView === 'function') switchSettingsSubView(p.subView);
+  if (p.subView === 'workshop' && p.tab && WORKSHOP_TABS.indexOf(p.tab) >= 0) switchWorkshopTab(p.tab);
+  if (p.loc && typeof focusInventoryLocation === 'function') focusInventoryLocation(p.loc);
+}
+window.applySettingsRouteParams = applySettingsRouteParams;
+
 function refreshWorkshopTabStatus() {
   function setDot(tabKey, state) {
     var btn = document.getElementById('workshopTabBtn-' + tabKey);

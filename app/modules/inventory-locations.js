@@ -72,6 +72,17 @@ function renderLocationsList() {
   if (!el) return;
   var filterEl = document.getElementById('locationStatusFilter');
   var filter = filterEl ? filterEl.value : 'active';
+  // A scanned QR may point at an archived location — widen the filter so it shows.
+  var focusLoc = _focusedLocationId && locationsLoaded ? locationsData[_focusedLocationId] : null;
+  if (_focusedLocationId && locationsLoaded && !focusLoc) {
+    showToast('That location QR code doesn\'t match any location in this shop.', true);
+    _focusedLocationId = null;
+    _focusScrollPending = false;
+  }
+  if (focusLoc && filter !== 'all' && focusLoc.status !== filter && filterEl) {
+    filterEl.value = 'all';
+    filter = 'all';
+  }
   var locs = getLocationsArray(filter);
 
   if (locs.length === 0) {
@@ -91,7 +102,9 @@ function renderLocationsList() {
     // Count items at this location
     var itemCount = getLocationItemCount(loc.id);
 
-    html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--cream);border-radius:6px;margin-bottom:6px;flex-wrap:wrap;gap:8px;">' +
+    var isFocused = loc.id === _focusedLocationId;
+    var isExpanded = !!_expandedLocationIds[loc.id];
+    html += '<div data-location-id="' + esc(loc.id) + '" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--cream);border-radius:6px;margin-bottom:6px;flex-wrap:wrap;gap:8px;' + (isFocused ? 'box-shadow:0 0 0 2px var(--teal);' : '') + '">' +
       '<div style="flex:1;min-width:160px;">' +
         '<div style="font-weight:600;font-size:0.9rem;">' + typeIcon + ' ' + esc(loc.name) + statusBadge + '</div>' +
         '<div style="font-size:0.78rem;color:var(--warm-gray);">' +
@@ -100,16 +113,119 @@ function renderLocationsList() {
         '</div>' +
       '</div>' +
       '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+        '<button class="btn btn-secondary" style="font-size:0.72rem;padding:3px 8px;" onclick="toggleLocationContents(\'' + loc.id + '\')" title="What is stored here">' + (isExpanded ? '▾' : '▸') + ' Contents</button>' +
         '<button class="btn btn-secondary" style="font-size:0.72rem;padding:3px 8px;" onclick="copyLocationQR(\'' + loc.id + '\')" title="Copy QR URL">📋 QR</button>' +
         '<button class="btn btn-secondary" style="font-size:0.72rem;padding:3px 8px;" onclick="exportLocationToLabelKeeper(\'' + loc.id + '\')" title="LabelKeeper format">🏷️ Label</button>' +
         '<button class="btn btn-secondary" style="font-size:0.72rem;padding:3px 8px;" onclick="renameLocation(\'' + loc.id + '\')" title="Rename">✏️</button>' +
         (loc.type !== 'home' && loc.status === 'active' ? '<button class="btn btn-secondary" style="font-size:0.72rem;padding:3px 8px;color:rgba(229,57,53,1);" onclick="archiveLocation(\'' + loc.id + '\')" title="Archive">🗃️</button>' : '') +
         (loc.status === 'archived' ? '<button class="btn btn-secondary" style="font-size:0.72rem;padding:3px 8px;color:var(--teal);" onclick="reactivateLocation(\'' + loc.id + '\')" title="Reactivate">♻️</button>' : '') +
       '</div>' +
+      (isExpanded ? renderLocationContents(loc.id) : '') +
     '</div>';
   });
   el.innerHTML = html;
+  if (_focusScrollPending && _focusedLocationId) {
+    var focusRow = el.querySelector('[data-location-id="' + _focusedLocationId + '"]');
+    if (focusRow) {
+      _focusScrollPending = false;
+      focusRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
   if (typeof refreshWorkshopTabStatus === 'function') refreshWorkshopTabStatus();
+}
+
+// ============================================================
+// Location QR scan landing
+// ============================================================
+// Printed location labels encode https://<tenant domain>/scan/location/<locationId>
+// (the qrUrl field). scan/index.html redirects that to
+//   /app/#settings?subView=workshop&tab=inventoryLocations&loc=<locationId>
+// and applySettingsRouteParams (settings-tabs.js) calls focusInventoryLocation, which
+// highlights the location and opens its contents — so a scan answers "what's in here?"
+// and offers a one-tap move. The /scan/** → /scan/index.html hosting rewrite lives in
+// mast-architecture platform-functions.js and mast-mcp-server mast-hosting.ts; the URL
+// shape is printed on physical labels, so neither it nor that rewrite may change.
+
+var _focusedLocationId = null;
+var _focusScrollPending = false;
+var _expandedLocationIds = {};
+
+function focusInventoryLocation(locId) {
+  if (!locId) return;
+  _focusedLocationId = String(locId);
+  _focusScrollPending = true;
+  _expandedLocationIds[_focusedLocationId] = true;
+  // Product names for the contents list (cheap no-op once loaded).
+  if (typeof ensureProductsLoaded === 'function') {
+    ensureProductsLoaded().then(function() { if (locationsLoaded) renderLocationsList(); });
+  }
+  if (locationsLoaded) renderLocationsList(); else loadLocations();
+  // On a cold scan the inventory listener (attachListeners) may not have delivered
+  // yet, so the contents list would read "Nothing recorded". Re-render once it lands.
+  var tries = 0;
+  (function waitForInventory() {
+    if (Object.keys(inventory || {}).length > 0) { if (locationsLoaded) renderLocationsList(); return; }
+    if (++tries < 20) setTimeout(waitForInventory, 500);
+  })();
+}
+
+function toggleLocationContents(locId) {
+  if (_expandedLocationIds[locId]) delete _expandedLocationIds[locId];
+  else _expandedLocationIds[locId] = true;
+  if (typeof ensureProductsLoaded === 'function') {
+    ensureProductsLoaded().then(function() { renderLocationsList(); });
+  }
+  renderLocationsList();
+}
+
+function getLocationContents(locationId) {
+  var rows = [];
+  Object.keys(inventory || {}).forEach(function(pid) {
+    var inv = inventory[pid];
+    if (!inv || !inv.stock) return;
+    Object.keys(inv.stock).forEach(function(variantKey) {
+      var variant = inv.stock[variantKey];
+      var qty = variant && variant.locations ? variant.locations[locationId] : 0;
+      if (qty > 0) rows.push({ pid: pid, variantKey: variantKey, qty: qty, name: locationProductName(pid) });
+    });
+  });
+  rows.sort(function(a, b) { return a.name.localeCompare(b.name); });
+  return rows;
+}
+
+function locationProductName(pid) {
+  var list = (typeof productsData !== 'undefined' && productsData) ? productsData : [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && list[i].pid === pid && list[i].name) return list[i].name;
+  }
+  return (inventory[pid] && inventory[pid].name) || pid;
+}
+
+function renderLocationContents(locationId) {
+  var rows = getLocationContents(locationId);
+  var html = '<div style="flex-basis:100%;border-top:1px solid var(--cream-dark);padding-top:8px;font-size:0.85rem;">';
+  if (!rows.length) {
+    html += '<div style="color:var(--warm-gray);">Nothing recorded at this location.</div>';
+  } else {
+    rows.forEach(function(r) {
+      var variantLabel = r.variantKey && r.variantKey !== '_default' ? r.variantKey.split('|').join(' / ') : '';
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;">' +
+        '<div style="flex:1;min-width:0;">' + esc(r.name) +
+          (variantLabel ? ' <span style="color:var(--warm-gray);">· ' + esc(variantLabel) + '</span>' : '') +
+        '</div>' +
+        '<div style="font-weight:600;">' + r.qty + '</div>' +
+        '<button class="btn btn-secondary" style="font-size:0.72rem;padding:2px 8px;" ' +
+          'data-pid="' + esc(r.pid) + '" data-variant="' + esc(r.variantKey) + '" data-loc="' + esc(locationId) + '" ' +
+          'onclick="moveFromLocationRow(this)" title="Move to another location">↔ Move</button>' +
+      '</div>';
+    });
+  }
+  return html + '</div>';
+}
+
+function moveFromLocationRow(btn) {
+  if (!btn || typeof openMoveItemsModal !== 'function') return;
+  openMoveItemsModal(btn.getAttribute('data-pid'), btn.getAttribute('data-variant'), btn.getAttribute('data-loc'));
 }
 
 function getLocationItemCount(locationId) {
